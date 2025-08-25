@@ -35,8 +35,8 @@ extern "C" void *memory_init(
     bool entry_provided = true;
     std::vector<std::string> loadmem_files_list = {
       "../../tests/anchor.riscv",
-      "../../tests/trusted-firmware.riscv", 
-      "../../tests/untrusted-firmware.riscv"
+      "../../tests/untrusted-firmware.riscv",
+      "../../tests/trusted-firmware.riscv"
     };
 
 
@@ -60,11 +60,6 @@ extern "C" void *memory_init(
         ini_dir = arg.substr(strlen("+dramsim_ini_dir="));
       if (arg.find("+loadmem=") == 0)
         loadmem_file = arg.substr(strlen("+loadmem="));
-      // if (arg.find("+entry=") == 0) {
-      //     entry_arg = arg.substr(strlen("+entry="));
-      //     forced_entry = std::stoull(entry_arg, nullptr, 16);  // parse hex
-      //     entry_provided = true;
-      // }
     }
 
     while (chip_id >= backing_mem_data.size()) {
@@ -100,28 +95,6 @@ extern "C" void *memory_init(
       //   load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
       // }
 
-      // if (loadmem_file != "") {
-      //   reg_t entry;
-      //   // load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
-      //   bool first_file = true;
-      //   for (const std::string& filename : loadmem_files_list) {
-      //      printf("[memory_init] Loading ELF file: %s\n", filename.c_str());
-      //     load_elf(filename.c_str(), &loadmem_memif, &entry, 0);
-      //     if (first_file) {
-      //       first_file = false;
-      //       // entry now points to the first ELF’s entry
-      //     }         
-      //   }
-
-      //   if (entry_provided) {
-      //       uint64_t forced_entry = 0x80000000;
-      //       printf("[memory_init] Overriding ELF entry point. "
-      //               "ELF entry=0x%llx, Forced entry=0x%llx\n",
-      //               (unsigned long long)entry,
-      //               (unsigned long long)forced_entry);
-      //       entry = forced_entry;
-      //   }
-      // }
       if (!loadmem_files_list.empty()) {
         reg_t entry = 0;
         bool first_file = true;
@@ -137,14 +110,14 @@ extern "C" void *memory_init(
             }
         }
 
-        if (entry_provided) {
-            uint64_t forced_entry = 0x80000000;  // or parse from +entry argument
-            printf("[memory_init] Overriding ELF entry point. "
-                  "First ELF entry=0x%llx, Forced entry=0x%llx\n",
-                  (unsigned long long)entry,
-                  (unsigned long long)forced_entry);
-            entry = forced_entry;
-        }
+        // if (entry_provided) {
+        //     uint64_t forced_entry = 0x80000000;  // or parse from +entry argument
+        //     printf("[memory_init] Overriding ELF entry point. "
+        //           "First ELF entry=0x%llx, Forced entry=0x%llx\n",
+        //           (unsigned long long)entry,
+        //           (unsigned long long)forced_entry);
+        //     entry = forced_entry;
+        // }
     }
 
       backing_mem_data[chip_id][mem_base] = {data, mem_size};
