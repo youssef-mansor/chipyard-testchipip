@@ -12,6 +12,8 @@ bool use_dramsim = false;
 std::string ini_dir = "dramsim2_ini";
 std::string loadmem_file = "";
 std::vector<std::map<long long int, backing_data_t>> backing_mem_data = {};
+// std::string entry_arg = "";  // global to store command line value (hex string)
+
 
 // TODO FIX: This doesn't properly handle striped memory across multiple channels
 // The full memory range is duplicated across each channel
@@ -30,6 +32,13 @@ extern "C" void *memory_init(
     // mask off the upper address bits (since we enforce that only address bits worth of address space is available).
     uint64_t mem_base_mask = (1ULL << addr_bits) - 1;
     mem_base &= mem_base_mask;
+    bool entry_provided = true;
+    std::vector<std::string> loadmem_files_list = {
+      "../../tests/anchor.riscv",
+      "../../tests/trusted-firmware.riscv", 
+      "../../tests/untrusted-firmware.riscv"
+    };
+
 
     mm_t *mm;
     s_vpi_vlog_info info;
@@ -41,6 +50,7 @@ extern "C" void *memory_init(
     if (!vpi_get_vlog_info(&info))
       abort();
 
+    
     for (int i = 1; i < info.argc; i++) {
       std::string arg(info.argv[i]);
 
@@ -50,6 +60,11 @@ extern "C" void *memory_init(
         ini_dir = arg.substr(strlen("+dramsim_ini_dir="));
       if (arg.find("+loadmem=") == 0)
         loadmem_file = arg.substr(strlen("+loadmem="));
+      // if (arg.find("+entry=") == 0) {
+      //     entry_arg = arg.substr(strlen("+entry="));
+      //     forced_entry = std::stoull(entry_arg, nullptr, 16);  // parse hex
+      //     entry_provided = true;
+      // }
     }
 
     while (chip_id >= backing_mem_data.size()) {
@@ -79,10 +94,58 @@ extern "C" void *memory_init(
         uint8_t* data;
         size_t start;
       } loadmem_memif(data, mem_base);
-      if (loadmem_file != "") {
-        reg_t entry;
-        load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
-      }
+
+      // if (loadmem_file != "") {
+      //   reg_t entry;
+      //   load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
+      // }
+
+      // if (loadmem_file != "") {
+      //   reg_t entry;
+      //   // load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
+      //   bool first_file = true;
+      //   for (const std::string& filename : loadmem_files_list) {
+      //      printf("[memory_init] Loading ELF file: %s\n", filename.c_str());
+      //     load_elf(filename.c_str(), &loadmem_memif, &entry, 0);
+      //     if (first_file) {
+      //       first_file = false;
+      //       // entry now points to the first ELF’s entry
+      //     }         
+      //   }
+
+      //   if (entry_provided) {
+      //       uint64_t forced_entry = 0x80000000;
+      //       printf("[memory_init] Overriding ELF entry point. "
+      //               "ELF entry=0x%llx, Forced entry=0x%llx\n",
+      //               (unsigned long long)entry,
+      //               (unsigned long long)forced_entry);
+      //       entry = forced_entry;
+      //   }
+      // }
+      if (!loadmem_files_list.empty()) {
+        reg_t entry = 0;
+        bool first_file = true;
+
+        for (const std::string& filename : loadmem_files_list) {
+            printf("[memory_init] Loading ELF file: %s\n", filename.c_str());
+            reg_t file_entry;
+            load_elf(filename.c_str(), &loadmem_memif, &file_entry, 0);
+
+            if (first_file) {
+                entry = file_entry;  // save first ELF's entry
+                first_file = false;
+            }
+        }
+
+        if (entry_provided) {
+            uint64_t forced_entry = 0x80000000;  // or parse from +entry argument
+            printf("[memory_init] Overriding ELF entry point. "
+                  "First ELF entry=0x%llx, Forced entry=0x%llx\n",
+                  (unsigned long long)entry,
+                  (unsigned long long)forced_entry);
+            entry = forced_entry;
+        }
+    }
 
       backing_mem_data[chip_id][mem_base] = {data, mem_size};
     }
