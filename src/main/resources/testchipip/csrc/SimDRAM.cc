@@ -5,6 +5,9 @@
 #include <sys/mman.h>
 #include <fesvr/memif.h>
 #include <fesvr/elfloader.h>
+#include <iostream>
+#include <stdexcept>   // for runtime_error
+
 
 #include "mm_dramsim2.h"
 
@@ -41,6 +44,9 @@ extern "C" void *memory_init(
     if (!vpi_get_vlog_info(&info))
       abort();
 
+    struct loadmem_entry { std::string path; uint64_t offset; };
+    std::vector<loadmem_entry> loadmems;
+
     for (int i = 1; i < info.argc; i++) {
       std::string arg(info.argv[i]);
 
@@ -48,8 +54,18 @@ extern "C" void *memory_init(
         use_dramsim = true;
       if (arg.find("+dramsim_ini_dir=") == 0)
         ini_dir = arg.substr(strlen("+dramsim_ini_dir="));
-      if (arg.find("+loadmem=") == 0)
-        loadmem_file = arg.substr(strlen("+loadmem="));
+      // if (arg.find("+loadmem=") == 0)
+      //   loadmem_file = arg.substr(strlen("+loadmem="));
+      if (arg.find("+loadmem=") == 0) {
+        std::string v = arg.substr(strlen("+loadmem=")); // allow optional "@ADDR"
+        uint64_t offset = 0;
+        auto pos = v.find('@');
+        if (pos != std::string::npos) {
+          offset = strtoull(v.substr(pos+1).c_str(), nullptr, 0);
+          v = v.substr(0,pos);
+        }
+        loadmems.push_back({v, offset});
+      }
     }
 
     while (chip_id >= backing_mem_data.size()) {
@@ -79,10 +95,41 @@ extern "C" void *memory_init(
         uint8_t* data;
         size_t start;
       } loadmem_memif(data, mem_base);
-      if (loadmem_file != "") {
-        reg_t entry;
-        load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
+      // if (loadmem_file != "") {
+      //   reg_t entry;
+      //   load_elf(loadmem_file.c_str(), &loadmem_memif, &entry, 0);
+      // }
+      reg_t entry = 0;
+      reg_t final_entry = 0;
+      bool first = true;
+
+      for (auto &lm : loadmems) {
+          reg_t elf_entry = 0;
+          load_elf(lm.path.c_str(), &loadmem_memif, &elf_entry, 0);
+
+          // sanity check: compare entry point with offset
+          if (elf_entry != lm.offset) {
+              std::cerr << "ERROR: ELF entry point (0x" << std::hex << elf_entry
+                        << ") does not match expected load offset (0x" << lm.offset
+                        << ")" << std::dec << std::endl;
+              throw std::runtime_error("ELF entry/offset mismatch");
+          }
+
+          // record final entry only from first ELF
+          if (first) {
+              final_entry = elf_entry;
+              first = false;
+          }
+
+          std::cout << "Loaded ELF " << lm.path 
+                    << " entry=0x" << std::hex << elf_entry 
+                    << std::dec << std::endl;
       }
+
+      // print final entry (from first ELF only)
+      std::cout << "Final program entry point = 0x"
+                << std::hex << final_entry << std::dec << std::endl;
+
 
       backing_mem_data[chip_id][mem_base] = {data, mem_size};
     }
