@@ -44,7 +44,7 @@ extern "C" void *memory_init(
     if (!vpi_get_vlog_info(&info))
       abort();
 
-    struct loadmem_entry { std::string path; uint64_t offset; };
+    struct loadmem_entry { std::string path; uint64_t user_defined_entry; };
     std::vector<loadmem_entry> loadmems;
 
     for (int i = 1; i < info.argc; i++) {
@@ -58,13 +58,19 @@ extern "C" void *memory_init(
       //   loadmem_file = arg.substr(strlen("+loadmem="));
       if (arg.find("+loadmem=") == 0) {
         std::string v = arg.substr(strlen("+loadmem=")); // allow optional "@ADDR"
-        uint64_t offset = 0;
+        uint64_t user_defined_entry = 0;
         auto pos = v.find('@');
         if (pos != std::string::npos) {
-          offset = strtoull(v.substr(pos+1).c_str(), nullptr, 0);
+          const char* addr_str = v.substr(pos+1).c_str();
+          char* endp = nullptr;
+          user_defined_entry = strtoull(addr_str, &endp, 0);
+          if (endp == addr_str || *endp != '\0') {
+            std::cout << "WARNING: loadmem user_defined_entry \"" << addr_str
+                      << "\" could not be parsed, interpreted as 0" << std::endl;
+          }
           v = v.substr(0,pos);
         }
-        loadmems.push_back({v, offset});
+        loadmems.push_back({v, user_defined_entry});
       }
     }
 
@@ -107,12 +113,12 @@ extern "C" void *memory_init(
           reg_t elf_entry = 0;
           load_elf(lm.path.c_str(), &loadmem_memif, &elf_entry, 0);
 
-          // sanity check: compare entry point with offset
-          if (elf_entry != lm.offset) {
+          // sanity check: compare entry point with user_defined_entry
+          if (elf_entry != lm.user_defined_entry) {
               std::cerr << "ERROR: ELF entry point (0x" << std::hex << elf_entry
-                        << ") does not match expected load offset (0x" << lm.offset
+                        << ") does not match expected entry point (0x" << lm.user_defined_entry
                         << ")" << std::dec << std::endl;
-              throw std::runtime_error("ELF entry/offset mismatch");
+              throw std::runtime_error("ELF entry/user_defined_entry mismatch");
           }
 
           // record final entry only from first ELF
